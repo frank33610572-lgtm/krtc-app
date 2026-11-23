@@ -676,6 +676,11 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;color:var(--in
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:1000;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px max(10px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom))}
 .tabbar button{border:0;background:none;cursor:pointer;display:grid;justify-items:center;gap:2px;font-size:11px;font-weight:500;color:var(--muted);padding:6px 0;min-height:52px}
 .tabbar svg{width:24px;height:24px}
+/* 狀態列（時間、電池）後面墊一條底色，捲動時內容不會跟時間疊在一起 */
+body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:70;pointer-events:none}
+/* 好用地圖、YouBike 是獨立分頁：不顯示班次用的起訖站、我的最愛、時間範圍，地圖直接在最上面 */
+body.mode-food .journey,body.mode-food .favwrap,body.mode-food .when,body.mode-food .ttnote,
+body.mode-bike .journey,body.mode-bike .favwrap,body.mode-bike .when,body.mode-bike .ttnote{display:none!important}
 #poiBtn,#ybToggle,.busview{display:none!important}
 .ybintro{display:flex;align-items:center;gap:12px;margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
 .ybintro>div{flex:1;min-width:0}
@@ -2060,7 +2065,7 @@ function ybNumsHTML(uid) {
 function ybPopup(st) {
   const off = ybState(st[0]) === "off" || ybState(st[0]) === "empty";
   return `<div class="pop ybpop"><div class="pop-h"><span class="ybtag${off ? " off" : ""}">${BIKE_SVG}</span><div><h4 style="font-size:15px">${esc(st[1])}</h4><p>YouBike 2.0・${st[4]} 柱・${ybAge() || "按 YouBike 按鈕載入即時數量"}</p></div></div>
-    ${ybNumsHTML(st[0])}${ybActs(st)}<p class="hint">開啟 YouBike App 後按「掃碼」，掃車上的 QR Code 就能借車；也可以用一卡通、悠遊卡感應車機。</p></div>`;
+    ${ybNumsHTML(st[0])}${ybActs(st)}${ybTip()}</div>`;
 }
 function ybDraw() {
   if (!map || !styleReady) return;
@@ -3019,9 +3024,16 @@ const tick = () => {
   if (autoDay(new Date()) !== todayDay) location.reload(); // 過了營運日換日，重新載入以套用新日別
   render();
 };
-setInterval(tick, 20000);
+// 每 20 秒更新一次，而且換分鐘的那一刻一定更新：倒數分鐘不會慢半拍
+(function schedTick() { const toMin = 60000 - Date.now() % 60000 + 250; setTimeout(() => { tick(); schedTick(); }, Math.min(toMin, 20000)); })();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 
+// 借車說明只在前兩次打開站點時顯示，之後彈出視窗精簡一點，不擋地圖
+function ybTip() {
+  const n = store.get("krtc-yb-tip", 0); if (n >= 2) return "";
+  store.set("krtc-yb-tip", n + 1);
+  return `<p class="hint">開啟 YouBike App 後按「掃碼」，掃車上的 QR Code 就能借車；也可以用一卡通、悠遊卡感應車機。</p>`;
+}
 // ---------- 一鍵開啟 YouBike ----------
 function renderYbCard() {
   const card = $("ybCard"), body = $("ybCardBody");
@@ -3101,7 +3113,7 @@ $("ttNoteX").onclick = () => { const st = store.get("krtc-tt", {}); st.dismiss =
 addEventListener("load", () => setTimeout(checkTT, 3000));
 
 // ---------- 自動更新 ----------
-const APP_VER = "krtc-2026-11-21-v74";
+const APP_VER = "krtc-2026-11-23-v75";
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   const hadCtl = !!navigator.serviceWorker.controller;
   let reloading = false;
